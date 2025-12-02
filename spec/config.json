@@ -275,6 +275,11 @@
           "description": "Sets the log format.",
           "enum": ["json", "json_pretty", "text"],
           "default": "text"
+        },
+        "csrf_debug": {
+          "type": "boolean",
+          "description": "Enable detailed CSRF validation logging for debugging cookie issues. Logs truncated token values.",
+          "default": false
         }
       }
     },

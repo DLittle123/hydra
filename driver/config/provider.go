@@ -67,6 +67,7 @@ const (
 	KeyPKCEEnforced                              = "oauth2.pkce.enforced"
 	KeyPKCEEnforcedForPublicClients              = "oauth2.pkce.enforced_for_public_clients"
 	KeyLogLevel                                  = "log.level"
+	KeyLogCsrfDebug                              = "log.csrf_debug"
 	KeyCGroupsV1AutoMaxProcsEnabled              = "cgroups.v1.auto_max_procs_enabled"
 	KeyGrantAllClientCredentialsScopesPerDefault = "oauth2.client_credentials.default_grant_allowed_scope" // #nosec G101
 	KeyExposeOAuth2Debug                         = "oauth2.expose_internal_errors"
@@ -239,6 +240,10 @@ func (p *Provider) PublicAllowDynamicRegistration() bool {
 
 func (p *Provider) CookieSameSiteLegacyWorkaround() bool {
 	return p.p.Bool(KeyCookieSameSiteLegacyWorkaround)
+}
+
+func (p *Provider) CsrfDebugLogging() bool {
+	return p.p.Bool(KeyLogCsrfDebug)
 }
 
 func (p *Provider) ConsentRequestMaxAge() time.Duration {

@@ -24,6 +24,8 @@ import (
 	"net/http"
 
 	"github.com/ory/x/errorsx"
+	"github.com/ory/x/logrusx"
+	"github.com/sirupsen/logrus"
 
 	"github.com/gorilla/sessions"
 
@@ -32,6 +34,24 @@ import (
 
 	"github.com/ory/hydra/client"
 )
+
+// truncateToken returns first 4 and last 4 chars of a token for safe logging
+// e.g., "a1b2c3d4e5f6g7h8" -> "a1b2...g7h8"
+func truncateToken(token string) string {
+	if len(token) <= 8 {
+		return "***"
+	}
+	return token[:4] + "..." + token[len(token)-4:]
+}
+
+// getCookieNames returns list of cookie names from request
+func getCookieNames(r *http.Request) []string {
+	var names []string
+	for _, c := range r.Cookies() {
+		names = append(names, c.Name)
+	}
+	return names
+}
 
 func sanitizeClientFromRequest(ar fosite.AuthorizeRequester) *client.Client {
 	return sanitizeClient(ar.GetClient().(*client.Client))
@@ -80,12 +100,47 @@ func createCsrfSession(w http.ResponseWriter, r *http.Request, store sessions.St
 	return nil
 }
 
-func validateCsrfSession(r *http.Request, store sessions.Store, name, expectedCSRF string, sameSiteLegacyWorkaround, secure bool) error {
-	if cookie, err := getCsrfSession(r, store, name, sameSiteLegacyWorkaround, secure); err != nil {
+func validateCsrfSession(r *http.Request, store sessions.Store, name, expectedCSRF string, sameSiteLegacyWorkaround, secure bool, logger *logrusx.Logger, csrfDebug bool) error {
+	cookieName := CookieName(secure, name)
+
+	cookie, err := getCsrfSession(r, store, name, sameSiteLegacyWorkaround, secure)
+	if err != nil {
+		if csrfDebug {
+			logger.WithFields(logrus.Fields{
+				"csrf_cookie_name":   cookieName,
+				"cookies_present":    getCookieNames(r),
+				"user_agent":         r.UserAgent(),
+				"error":              err.Error(),
+				"expected_csrf_hint": truncateToken(expectedCSRF),
+			}).Warn("CSRF validation failed: cookie could not be decoded")
+		}
 		return errorsx.WithStack(fosite.ErrRequestForbidden.WithHint("CSRF session cookie could not be decoded."))
-	} else if csrf, err := mapx.GetString(cookie.Values, "csrf"); err != nil {
+	}
+
+	csrf, err := mapx.GetString(cookie.Values, "csrf")
+	if err != nil {
+		if csrfDebug {
+			logger.WithFields(logrus.Fields{
+				"csrf_cookie_name":   cookieName,
+				"cookies_present":    getCookieNames(r),
+				"user_agent":         r.UserAgent(),
+				"expected_csrf_hint": truncateToken(expectedCSRF),
+			}).Warn("CSRF validation failed: no CSRF value in session cookie")
+		}
 		return errorsx.WithStack(fosite.ErrRequestForbidden.WithHint("No CSRF value available in the session cookie."))
-	} else if csrf != expectedCSRF {
+	}
+
+	if csrf != expectedCSRF {
+		if csrfDebug {
+			logger.WithFields(logrus.Fields{
+				"csrf_cookie_name":   cookieName,
+				"cookies_present":    getCookieNames(r),
+				"user_agent":         r.UserAgent(),
+				"received_csrf_hint": truncateToken(csrf),
+				"expected_csrf_hint": truncateToken(expectedCSRF),
+				"match":              false,
+			}).Warn("CSRF validation failed: token mismatch")
+		}
 		return errorsx.WithStack(fosite.ErrRequestForbidden.WithHint("The CSRF value from the token does not match the CSRF value from the data store."))
 	}
 
