@@ -356,7 +356,16 @@ func (s *DefaultStrategy) verifyAuthentication(w http.ResponseWriter, r *http.Re
 		return nil, errorsx.WithStack(fosite.ErrRequestUnauthorized.WithHint("The login request has expired. Please try again."))
 	}
 
-	if err := validateCsrfSession(r, s.r.CookieStore(), cookieAuthenticationCSRFName, session.LoginRequest.CSRF, s.c.CookieSameSiteLegacyWorkaround(), s.c.TLS(config.PublicInterface).Enabled()); err != nil {
+	if err := validateCsrfSession(r, s.r.CookieStore(), cookieAuthenticationCSRFName,
+		session.LoginRequest.CSRF,
+		s.c.CookieSameSiteLegacyWorkaround(),
+		s.c.TLS(config.PublicInterface).Enabled(),
+		s.r.Logger().WithFields(logrus.Fields{
+			"login_challenge": session.LoginRequest.ID,
+			"client_id":       session.LoginRequest.Client.GetID(),
+		}),
+		s.c.CsrfDebugLogging(),
+	); err != nil {
 		return nil, err
 	}
 
@@ -604,7 +613,18 @@ func (s *DefaultStrategy) verifyConsent(w http.ResponseWriter, r *http.Request, 
 		return nil, errorsx.WithStack(fosite.ErrServerError.WithHint("The authenticatedAt value was not set."))
 	}
 
-	if err := validateCsrfSession(r, s.r.CookieStore(), cookieConsentCSRFName, session.ConsentRequest.CSRF, s.c.CookieSameSiteLegacyWorkaround(), s.c.TLS(config.PublicInterface).Enabled()); err != nil {
+	if err := validateCsrfSession(r, s.r.CookieStore(), cookieConsentCSRFName,
+		session.ConsentRequest.CSRF,
+		s.c.CookieSameSiteLegacyWorkaround(),
+		s.c.TLS(config.PublicInterface).Enabled(),
+		s.r.Logger().WithFields(logrus.Fields{
+			"consent_challenge": session.ConsentRequest.ID,
+			"login_challenge":   session.ConsentRequest.LoginChallenge.String(),
+			"client_id":         session.ConsentRequest.Client.GetID(),
+			"subject":           session.ConsentRequest.Subject,
+		}),
+		s.c.CsrfDebugLogging(),
+	); err != nil {
 		return nil, err
 	}
 
